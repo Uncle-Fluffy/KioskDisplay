@@ -1,0 +1,46 @@
+---
+- name: Setup server on Raspberry Pi 4
+  hosts: pi4.attlocal.net
+  become: no
+
+  tasks:
+    # - name: Install python & packages (req root)
+    #   apt:
+    #     name:
+    #       - python3
+    #       - python3-fastapi
+    #       - python3-tinydb
+    #       - uvicorn
+    #     state: present
+    
+    # - name: make server folder
+    #   ansible.builtin.file:
+    #     path: "~/server"
+    #     state: directory
+    #     owner: tcarter
+    #     group: tcarter
+    #     mode: '0755'
+
+    - name: copy files
+      ansible.builtin.copy:
+        src: "../files/server.py"
+        dest: "~/server/server.py"
+        owner: tcarter
+        group: tcarter
+        mode: '0755'
+    - name: copy html file
+      ansible.builtin.copy:
+        src: "../files/server.html"
+        dest: "~/server/index.html"
+        owner: tcarter
+        group: tcarter
+        mode: '0644'
+    - name: copy html client management file
+      ansible.builtin.copy:
+        src: "../files/clients.html"
+        dest: "~/server/clients.html"
+        owner: tcarter
+        group: tcarter
+        mode: '0644'
+
+

@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Gallery</title>
+    <style>
+        body {
+            font-size: 20px;
+        }
+        select {
+            border-radius: 999px;
+            padding: 5px;
+            margin: 5px;
+            font-size: 1em;
+            border: 3px solid #007bff;
+            text-align: center; /* Center the text */
+            color: #007bff;
+            background-color: rgba(0,0,0,0);
+        }
+        input[type="text"] {
+            border-radius: 999px;
+            padding: 5px;
+            margin: 5px;
+            font-size: 1em;
+            border: 3px solid #007bff;
+            text-align: center; /* Center the text */
+
+        }
+        input[type="text"] : active {
+            border: 3px solid #0056b3;
+        }
+        button {
+            border-radius: 999px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            margin: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background 0.2s;
+        }
+        button:disabled {
+            background-color: #b3d1ff;
+            color: #e6e6e6;
+            cursor: not-allowed;
+        }
+        button:hover:not(:disabled) {
+            background-color: #0056b3;
+        }
+        
+        #gallery img {
+            border-radius: 10px;
+            margin: 5px;
+            cursor: pointer;
+            transition: transform 0.2s;
+            width: max(100px,16.5vw - 20px); /* Set a fixed width */
+        }
+
+        /* Add hover effect for images */
+        #gallery img:hover {  
+            transform: scale(1.1); /* Scale up on hover */
+            transition: transform 0.2s; /* Smooth transition */
+        }
+        /* .fullscreen-image {
+            transform: scale(1);
+            transition: transform 0.2s; 
+        } */
+
+    </style>
+    <style>
+        .sort-menu {
+          display: inline-block;
+          position: relative;
+        }
+    
+        .sort-button {
+          padding: 0.5em 1em;
+          cursor: pointer;
+          /* border: 1px solid #ccc; */
+          /* background: white; */
+        }
+    
+        .sort-options {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          background: #007bff;
+          /* border: 1px solid #ccc; */
+          display: none;
+          z-index: 1;
+          /* line-height: .5; */
+          padding-right: 10px;
+        }
+    
+        .sort-options button {
+          display: block;
+          width: 100%;
+          padding: 0.5em 1em;
+          /* padding: 0em 1em; */
+          border-radius: 0px;
+          /* background: white; */
+          border: none;
+          text-align: left;
+          cursor: pointer;
+
+          z-index: 3;
+          position: relative; /* Ensure z-index works */
+        }
+        .crop-ratio-buttons {
+            position: relative; /* or absolute/fixed */
+            z-index: 3;
+        }
+    
+        .sort-options button:hover {
+          background: #0056b3;
+        }
+    
+        .sort-menu.open .sort-options {
+          display: block;
+        }
+    
+        .sort-indicator {
+          margin-left: 0.5em;
+        }
+      </style>
+      <style>
+        /* CropperJS custom styles */
+        .cropper-view-box {
+            outline: 8px solid #ff9800 !important; /* Orange border for cropping box */
+            box-shadow: 0 0 0 1px #ff9800 !important;
+        }
+        .custom-overlay-box {
+            position: absolute;
+            outline: 8px dashed #00e1ff;
+            pointer-events: none;
+            box-sizing: border-box;
+            z-index: 2; /* Lower z-index to place under crop-ratio buttons */
+        }
+        .custom-overlay-box-horizontal {
+            position: absolute;
+            outline: 8px dashed #ff00e1;
+            pointer-events: none;
+            box-sizing: border-box;
+            z-index: 2; /* Lower z-index to place under crop-ratio buttons */
+        }
+        </style>
+</head>
+<body>
+    <h1 style="display: inline-block;">Photo Gallery</h1>
+    <button id="upload-button" style="display: inline-block; margin-left: 20px;">Upload</button>
+    <input type="file" id="file-input" style="display: none;" multiple/>
+    
+
+    
+
+    <!-- <button id="reverse-order">Reverse Order</button> -->
+
+    <!--
+    <label for="sort-menu">Sort by:</label>
+    <select id="sort-menu">
+        <option value="name">Name</option>
+        <option value="date_added">Date Added</option>
+        <option value="date_taken">Date Taken</option>
+    </select>
+    -->
+    <div class="sort-menu" id="sortMenu">
+        <button class="sort-button" id="currentSort">Sort by: Name <span class="sort-indicator">▲</span></button>
+        <div class="sort-options">
+          <button data-key="name">Name</button>
+          <button data-key="date_added">Added</button>
+          <button data-key="date_taken">Taken</button>
+        </div>
+    </div>
+    <script>
+        const sortMenu = document.getElementById("sortMenu");
+        const currentSortBtn = document.getElementById("currentSort");
+        const options = sortMenu.querySelectorAll(".sort-options button");
+        
+        let currentSortKey = "name";
+        let ascending = true;
+      
+        // Toggle dropdown
+        currentSortBtn.addEventListener("click", () => {
+          sortMenu.classList.toggle("open");
+        });
+      
+        // Handle option click
+        options.forEach(option => {
+          option.addEventListener("click", () => {
+            const key = option.dataset.key;
+      
+            if (key === currentSortKey) {
+              ascending = !ascending;
+            } else {
+              currentSortKey = key;
+              ascending = true;
+            }
+      
+            updateSortDisplay();
+            sortMenu.classList.remove("open");
+      
+            // Add your actual sorting logic here:
+            // console.log(`Sorting by ${currentSortKey} (${ascending ? 'asc' : 'desc'})`);
+            loadGallery(currentPage, currentSortKey, !ascending); // Pass reverse order as !ascending
+          });
+        });
+      
+        function updateSortDisplay() {
+          const arrow = ascending ? "▲" : "▼";
+          currentSortBtn.innerHTML = `Sort by: ${capitalize(currentSortKey)} <span class="sort-indicator">${arrow}</span>`;
+        }
+      
+        function capitalize(str) {
+          return str.charAt(0).toUpperCase() + str.slice(1);
+        }
+      
+        // Close menu when clicking outside
+        document.addEventListener("click", (e) => {
+          if (!sortMenu.contains(e.target)) {
+            sortMenu.classList.remove("open");
+          }
+        });
+    </script>
+
+    <div id="gallery" class="gallery" style="text-align: center;"></div>
+
+    <div id="fullscreen-view" style="transform: scale(1); display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.9); z-index: 1000;">
+        <button id="back-button" style="position: absolute; top: 20px; left: 20px; z-index: 1001;">Back</button>
+        <button id="edit-button" style="position: absolute; top: 20px; right: 20px; z-index: 1001;">Crop</button>
+        <button id="filter-button" style="position: absolute; top: 60px; right: 20px; z-index: 1001;">Filters</button>
+        <!-- should tags get a sub menu button? -->
+        <img id="fullscreen-image" style="display: block; margin: auto; width: 70vw; height: 100vh; object-fit: contain; float: left;" />        
+        <div id="tags-container" style="position: absolute; left: 70%; top: 0; width: 30%; height: 100%; color: white; padding: 20px; overflow-y: auto;">
+            <h3>Tags</h3>
+            <ul id="tags-list" style="list-style: none; padding: 0; line-height: 1.5;"></ul>
+            <div id="add-tag-container" style="margin-top: 20px;">
+                <input id="new-tag-input" type="text" placeholder="other" style="width: 40%; padding: 5px;" />
+                <button id="add-tag-button" style="padding: 5px;">Add Tag</button>
+            </div>
+            <br><br><br><br><br>
+        </div>
+        <div id="image-info-bar" style="position: absolute; left: 0; bottom: 0; width: 100vw; background: rgba(0,0,0,0.4); color: #fff; padding: 16px 24px; font-size: 0.6em; z-index: 1002; border-top-right-radius: 12px;">
+            <span id="image-info"></span>
+        </div>
+        
+    </div>
+
+    <br>
+    <div style="text-align: center;">
+        <button id="first"><<</button>
+        <button id="prev"><</button>
+        <span id="page-counter">Page ? of ?</span>
+        <button id="next">></button>
+        <button id="last">>></button>
+    </div>
+
+    <script>
+        async function loadGallery(page, sortBy = 'name', reverse = false, fullscreenPhoto = null) {
+            updateUrl(page, sortBy, !reverse, fullscreenPhoto);
+            const response = await fetch(`/photos?page=${page}&sort_by=${sortBy}&reverse=${reverse}`);
+            const data = await response.json();
+            const gallery = document.getElementById('gallery');
+            const pageCounter = document.getElementById('page-counter');
+            gallery.innerHTML = '';
+            if (data.photos && data.photos.length > 0) {
+                data.photos.forEach(photo => {
+                    const img = document.createElement('img');
+                    img.src = photo;
+                    img.alt = "Photo";
+                    img.addEventListener('click', () => {
+                        openFullscreen(photo);
+                    });
+                    gallery.appendChild(img);
+                });
+            } else {
+                gallery.innerHTML = '<p>No photos available.</p>';
+            }
+            pageCounter.textContent = `Page ${page} of ${data.total_pages}`;
+            document.getElementById('prev').disabled = page <= 1;
+            document.getElementById('next').disabled = page >= data.total_pages;
+            document.getElementById('first').disabled = page <= 1;
+            document.getElementById('last').disabled = page >= data.total_pages;
+
+            window.scrollTo(0, 0);
+
+            // If a fullscreen image is specified in the URL, open it after gallery loads
+            if (fullscreenPhoto) {
+                // Wait for images to be rendered
+                setTimeout(() => {
+                    openFullscreen(fullscreenPhoto);
+                }, 0);
+            }
+        }
+
+        let fullscreenPhotos = [];
+        let fullscreenIndex = -1;
+
+        function openFullscreen(photo) {
+            const fullscreenView = document.getElementById('fullscreen-view');
+            const fullscreenImage = document.getElementById('fullscreen-image');
+            const tagsList = document.getElementById('tags-list');
+            // Add time argument to photo src
+            const timestamp = Date.now();
+            const photoWithTime = photo + (photo.includes('?') ? '&' : '?') + 't=' + timestamp;
+            fullscreenImage.src = photoWithTime;
+            tagsList.innerHTML = ''; // Clear existing tags
+            fullscreenView.style.display = 'block';
+            const infoSpan = document.getElementById('image-info');
+
+            // Set name
+            let name = photo.split('/').pop();
+
+                    
+            // Get resolution and size via JS after image loads
+            fullscreenImage.onload = async function () {
+                const width = fullscreenImage.naturalWidth;
+                const height = fullscreenImage.naturalHeight;
+                const resolution = width && height ? `${width}x${height}` : 'N/A';
+
+                // Get file size via HEAD request (Content-Length)
+                let sizeStr = 'N/A';
+                try {
+                    const headResp = await fetch(photo, { method: 'HEAD' });
+                    const size = headResp.headers.get('Content-Length');
+                    if (size) {
+                        const sizeNum = parseInt(size);
+                        if (sizeNum > 1024 * 1024) {
+                            sizeStr = (sizeNum / (1024 * 1024)).toFixed(2) + ' MB';
+                        } else if (sizeNum > 1024) {
+                            sizeStr = (sizeNum / 1024).toFixed(1) + ' KB';
+                        } else {
+                            sizeStr = sizeNum + ' B';
+                        }
+                    }
+                } catch (e) {
+                    sizeStr = 'N/A';
+                }
+
+                // Get date taken and date added from meta endpoint
+                fetch(`/meta?photo_name=${name}`)
+                    .then(response => response.json())
+                    .then(meta => {
+                        let dateTaken = meta.date_taken || 'N/A';
+                        let dateAdded = meta.date_added;
+                        if (typeof dateAdded === 'number') {
+                            const d = new Date(dateAdded * 1000);
+                            dateAdded = d.toLocaleString();
+                        } else if (!dateAdded) {
+                            dateAdded = 'N/A';
+                        }
+                        infoSpan.textContent = `${name} | ${resolution} | ${sizeStr} | added: ${dateAdded} | taken: ${dateTaken}`;
+                    })
+                    .catch(() => {
+                        infoSpan.textContent = `${name} | ${resolution} | ${sizeStr} | added: N/A | taken: N/A`;
+                    });
+            };
+
+            fullscreenPhotos = Array.from(document.querySelectorAll('#gallery img')).map(img => img.src);
+            fullscreenIndex = fullscreenPhotos.indexOf(fullscreenImage.src); // Updated line
+            // console.log('Fullscreen view opened for photo:', fullscreenImage.src);
+            // console.log('Fullscreen photos:', fullscreenPhotos);
+            // console.log('Current photo index:', fullscreenIndex); // Log the current photo index
+
+            // Update URL to reflect fullscreen image
+            updateUrl(currentPage, currentSortKey, ascending, photo);
+
+
+            // ...existing tag fetch logic...
+            fetch(`/get-tags?photo_name=${photo.split('/').pop()}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.tags) {
+                        tagsList.innerHTML = '';
+                        const sortedTags = Object.entries(data.tags).sort(([tagA], [tagB]) => tagA.localeCompare(tagB));
+                        sortedTags.forEach(([tag, isChecked]) => {
+                            const li = document.createElement('li');
+                            const checkbox = document.createElement('input');
+                            checkbox.type = 'checkbox';
+                            checkbox.checked = isChecked;
+                            checkbox.id = `tag-${tag}`;
+
+                            const label = document.createElement('label');
+                            label.htmlFor = `tag-${tag}`;
+                            label.textContent = tag;
+
+                            // Send tag update on change
+                            checkbox.addEventListener('change', async () => {
+                                const checkboxes = tagsList.querySelectorAll('input[type="checkbox"]');
+                                const selectedTags = Array.from(checkboxes)
+                                    .filter(cb => cb.checked)
+                                    .map(cb => cb.nextSibling.textContent);
+
+                                const response = await fetch(`/set-tags?photo_name=${fullscreenImage.src.split('/').pop()}&tags=${selectedTags.join(',')}`);
+                                if (response.ok) {
+                                    console.log('Tags updated successfully.');
+                                } else {
+                                    console.error('Failed to update tags.');
+                                }
+                            });
+
+                            li.appendChild(checkbox);
+                            li.appendChild(label);
+                            tagsList.appendChild(li);
+                        });
+                        // Remove the submit button logic here
+                    } else {
+                        tagsList.innerHTML = '<li>No tags available.</li>';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching tags:', error);
+                    tagsList.innerHTML = '<li>Error fetching tags.</li>';
+                });
+        }
+
+        document.getElementById('back-button').addEventListener('click', () => {
+            document.getElementById('fullscreen-view').style.display = 'none';
+            updateUrl(currentPage, currentSortKey, ascending, null);
+        });
+
+        
+        function updateUrl(page, sortKey, asc, fullscreenPhoto) {
+            const params = new URLSearchParams(window.location.search);
+            params.set('page', page);
+            params.set('sort', sortKey);
+            params.set('asc', asc ? '1' : '0');
+            if (fullscreenPhoto) {
+                params.set('fullscreen', encodeURIComponent(fullscreenPhoto));
+            } else {
+                params.delete('fullscreen');
+            }
+            window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+        }
+        // --- Read sort and fullscreen from URL on load ---
+        const queryString = window.location.search; 
+        const urlParams = new URLSearchParams(queryString);
+
+        let currentPage = urlParams.get('page') ? parseInt(urlParams.get('page')) : 1;
+        currentSortKey = urlParams.get('sort') || 'name';
+        ascending = urlParams.get('asc') !== '0';
+        let fullscreenFromUrl = urlParams.get('fullscreen') ? decodeURIComponent(urlParams.get('fullscreen')) : null;
+
+        // --- Update sort menu display on load ---
+        function updateSortDisplay() {
+            const arrow = ascending ? "▲" : "▼";
+            currentSortBtn.innerHTML = `Sort by: ${capitalize(currentSortKey)} <span class="sort-indicator">${arrow}</span>`;
+        }
+        updateSortDisplay();
+
+        document.getElementById('prev').addEventListener('click', () => {
+            if (currentPage > 1) {
+                currentPage--;
+                loadGallery(currentPage, currentSortKey, !ascending);
+            }
+        });
+        document.getElementById('next').addEventListener('click', () => {
+            currentPage++;
+            loadGallery(currentPage, currentSortKey, !ascending);
+        });
+        document.getElementById('first').addEventListener('click', () => {
+            currentPage = 1;
+            loadGallery(currentPage, currentSortKey, !ascending);
+        });
+        document.getElementById('last').addEventListener('click', async () => {
+            const response = await fetch(`/photos?page=1`);
+            const data = await response.json();
+            currentPage = data.total_pages;
+            loadGallery(currentPage, currentSortKey, !ascending);
+        });
+
+        document.getElementById('upload-button').addEventListener('click', () => {
+            document.getElementById('file-input').click();
+        });
+
+        document.getElementById('file-input').multiple = true; // Allow multiple file selection
+
+        document.getElementById('file-input').addEventListener('change', async (event) => {
+            const files = event.target.files;
+            if (files.length > 0) {
+                const formData = new FormData();
+                for (const file of files) {
+                    formData.append('files', file);
+                }
+
+                const response = await fetch('/upload-photos', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                //if (response.ok) {
+                //    alert('Files uploaded successfully!');
+                //    loadGallery(currentPage); // Reload gallery after upload
+                //} else {
+                //    alert('Failed to upload files.');
+                //}
+                loadGallery(currentPage); // Reload gallery after upload
+            }
+        });
+
+
+        
+
+        document.getElementById('add-tag-button').addEventListener('click', async () => {
+            const newTagInput = document.getElementById('new-tag-input');
+            const fullscreenImage = document.getElementById('fullscreen-image'); // Ensure fullscreenImage is defined
+            const newTag = newTagInput.value.trim(); // Ensure newTag is defined
+            const tagsList = document.getElementById('tags-list');
+
+            if (newTag) {
+                const currentTags = Array.from(tagsList.querySelectorAll('input[type="checkbox"]'))
+                    .filter(checkbox => checkbox.checked)
+                    .map(checkbox => checkbox.nextSibling.textContent.trim());
+                currentTags.push(newTag);
+                const response = await fetch(`/set-tags?photo_name=${fullscreenImage.src.split('/').pop()}&tags=${currentTags.join(',')}`);
+                if (!response.ok) {
+                    alert('Failed to update tags.');
+                }
+            }
+        });
+
+                
+        // Add navigation functions
+        function showPrevPhoto() {
+            if (fullscreenPhotos.length > 0 && fullscreenIndex > 0) {
+                fullscreenIndex--;
+                openFullscreen(fullscreenPhotos[fullscreenIndex]);
+            }
+        }
+        function showNextPhoto() {
+            if (fullscreenPhotos.length > 0 && fullscreenIndex < fullscreenPhotos.length - 1) {
+                fullscreenIndex++;
+                openFullscreen(fullscreenPhotos[fullscreenIndex]);
+            }
+        }
+
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            const fullscreenView = document.getElementById('fullscreen-view');
+            if (fullscreenView.style.display === 'block') {
+                if (e.key === 'ArrowLeft') {
+                    showPrevPhoto();
+                } else if (e.key === 'ArrowRight') {
+                    showNextPhoto();
+                } else if (e.key === 'Escape') {
+                    fullscreenView.style.display = 'none';
+                    updateUrl(currentPage, currentSortKey, ascending, null);
+                } else if (e.key === 'Enter') {
+                    document.getElementById('add-tag-button').click();
+                }
+            }
+        });
+
+        // Touch swipe navigation
+        let touchStartX = null;
+        document.getElementById('fullscreen-view').addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                touchStartX = e.touches[0].clientX;
+            }
+        });
+        document.getElementById('fullscreen-view').addEventListener('touchend', (e) => {
+            if (touchStartX !== null && e.changedTouches.length === 1) {
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                if (Math.abs(dx) > 50) { // swipe threshold
+                    if (dx > 0) {
+                        showPrevPhoto();
+                    } else {
+                        showNextPhoto();
+                    }
+                }
+            }
+            touchStartX = null;
+        });
+
+        
+
+        loadGallery(currentPage, currentSortKey, !ascending, fullscreenFromUrl);
+
+    </script>
+    <link  href="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js"></script>    
+
+    
+  <!-- Modal for editing --> 
+  <div id="edit-modal" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.85); z-index:2000; align-items:center; justify-content:center;">
+    <div style="position:relative; margin:auto; background:#222; padding:20px; border-radius:12px; max-width:90vw; max-height:90vh;">
+      <img id="edit-image" style="max-width:80vw; max-height:70vh; display:block; margin:auto;"/>
+      <div style="text-align:center; margin-top:10px; z-index:3;">
+        <!-- Crop ratio buttons -->
+        <button id="crop-ratio-16-9">16:9</button>
+        <button id="crop-ratio-9-16">9:16</button>
+        <button id="crop-ratio-1-1">1:1</button>
+        <button id="crop-ratio-free">full</button>
+
+        <button id="crop-confirm">Crop & Save</button>
+        <button id="crop-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  
+  <script src="https://unpkg.com/editpix/dist/editpix.umd.js"></script>
+  <script>
+  let cropper = null;
+  
+  // Open edit modal and initialize cropper
+  document.getElementById('edit-button').addEventListener('click', () => {
+      const fullscreenImage = document.getElementById('fullscreen-image');
+      const editModal = document.getElementById('edit-modal');
+      const editImg = document.getElementById('edit-image');
+      // Add time argument to editor image src
+      const timestamp = Date.now();
+      const srcWithTime = fullscreenImage.src + (fullscreenImage.src.includes('?') ? '&' : '?') + 't=' + timestamp;
+      editImg.src = srcWithTime;
+      editModal.style.display = 'flex';
+  
+      // Wait for image to load before initializing cropper
+      editImg.onload = () => {
+          if (cropper) cropper.destroy();
+          cropper = new Cropper(editImg, {
+              viewMode: 1,
+              autoCropArea: 1,
+              movable: true,
+              zoomable: true,
+              scalable: true,
+              rotatable: true,
+              ready() {
+                  // Add custom overlay box
+                //   const cropperCanvas = editModal.querySelector('.cropper-canvas');
+                  const cropperCanvas = editModal.querySelector('.cropper-container');
+                  let overlay = editModal.querySelector('.custom-overlay-box');
+                  if (!overlay) {
+                      overlay = document.createElement('div');
+                      overlay.className = 'custom-overlay-box';
+                      cropperCanvas.appendChild(overlay);
+                  }
+                  // Add horizontal overlay box
+                  let overlayH = editModal.querySelector('.custom-overlay-box-horizontal');
+                  if (!overlayH) {
+                      overlayH = document.createElement('div');
+                      overlayH.className = 'custom-overlay-box-horizontal';
+                      cropperCanvas.appendChild(overlayH);
+                  }
+                  function updateOverlay() {
+                      const cropBox = editModal.querySelector('.cropper-crop-box');
+                      if (cropBox && overlay && overlayH) {
+                          const rect = cropBox.getBoundingClientRect();
+                          const parentRect = cropperCanvas.getBoundingClientRect();
+                          // vertical overlay: 9:16
+                          overlay.style.width  =  9 * Math.max(rect.width/9, rect.height/16) + 'px';
+                          overlay.style.height = 16 * Math.max(rect.width/9, rect.height/16) + 'px'; // 16:9
+                          overlay.style.top = (rect.top - parentRect.top + (rect.height - 16 * Math.max(rect.width/9, rect.height/16)) / 2) + 'px';
+                          overlay.style.left = (rect.left - parentRect.left + (rect.width - 9 * Math.max(rect.width/9, rect.height/16)) / 2) + 'px';
+                          // Horizontal overlay: 16:9
+                          overlayH.style.width  = 16 * Math.max(rect.width/16, rect.height/9) + 'px';
+                          overlayH.style.height =  9 * Math.max(rect.width/16, rect.height/9) + 'px'; // 9:16
+                          overlayH.style.left = (rect.left - parentRect.left + (rect.width - overlayH.offsetWidth) / 2) + 'px';
+                          overlayH.style.top = (rect.top - parentRect.top + (rect.height - overlayH.offsetHeight) / 2) + 'px';
+                      }
+                  }
+                  updateOverlay();
+                  // Observe crop box changes
+                  const observer = new MutationObserver(updateOverlay);
+                  const cropBox = editModal.querySelector('.cropper-crop-box');
+                  if (cropBox) {
+                      observer.observe(cropBox, { attributes: true, attributeFilter: ['style'] });
+                  }
+                  // Also update on crop event
+                  cropper.cropper.addEventListener('crop', updateOverlay);
+              }
+          });
+      };
+  });
+  
+  // Cancel editing
+  document.getElementById('crop-cancel').addEventListener('click', () => {
+      document.getElementById('edit-modal').style.display = 'none';
+      if (cropper) cropper.destroy();
+      cropper = null;
+  });
+  
+  // Confirm crop and update fullscreen image (client-side only)
+  document.getElementById('crop-confirm').addEventListener('click', () => {
+      if (cropper) {
+          const canvas = cropper.getCroppedCanvas();
+          if (canvas) {
+              // Replace fullscreen image with cropped version (client-side)
+              document.getElementById('fullscreen-image').src = canvas.toDataURL();
+          }
+          document.getElementById('edit-modal').style.display = 'none';
+          cropper.destroy();
+          cropper = null;
+        }
+    });
+
+    // Change aspect ratio when crop ratio buttons are pressed
+    document.getElementById('crop-ratio-16-9').addEventListener('click', () => {
+        if (cropper) cropper.setAspectRatio(16 / 9);
+    });
+
+    document.getElementById('crop-ratio-9-16').addEventListener('click', () => {
+        if (cropper) cropper.setAspectRatio(9 / 16);
+    });
+
+    document.getElementById('crop-ratio-1-1').addEventListener('click', () => {
+        if (cropper) cropper.setAspectRatio(1);
+    });
+
+    document.getElementById('crop-ratio-free').addEventListener('click', () => {
+        if (cropper) cropper.setAspectRatio(NaN); // Free aspect ratio
+    });
+
+    // Open adjustment menu when "Filters" button is clicked
+document.getElementById('filter-button').addEventListener('click', () => {
+    const adjustmentMenu = document.createElement('div');
+    adjustmentMenu.style.position = 'fixed';
+    adjustmentMenu.style.top = '0';
+    adjustmentMenu.style.left = '0';
+    adjustmentMenu.style.width = '100vw';
+    adjustmentMenu.style.height = '100vh';
+    adjustmentMenu.style.background = 'rgba(0,0,0,0.85)';
+    adjustmentMenu.style.zIndex = '3000';
+    adjustmentMenu.style.display = 'flex';
+    adjustmentMenu.style.alignItems = 'center';
+    adjustmentMenu.style.justifyContent = 'center';
+
+    const adjustmentContent = document.createElement('div');
+    adjustmentContent.style.position = 'relative';
+    adjustmentContent.style.margin = 'auto';
+    adjustmentContent.style.background = '#222';
+    adjustmentContent.style.padding = '20px';
+    adjustmentContent.style.borderRadius = '12px';
+    adjustmentContent.style.maxWidth = '90vw';
+    adjustmentContent.style.maxHeight = '90vh';
+    adjustmentContent.style.color = 'white';
+
+    // Original image
+    const imgSrc = document.getElementById('fullscreen-image').src;
+    const fullscreenImage = document.createElement('canvas');
+    const ctx = fullscreenImage.getContext('2d');
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = imgSrc;
+    img.onload = () => {
+        fullscreenImage.width = img.width;
+        fullscreenImage.height = img.height;
+        ctx.drawImage(img, 0, 0);
+    };
+
+    fullscreenImage.style.maxWidth = '80vw';
+    fullscreenImage.style.maxHeight = '70vh';
+    fullscreenImage.style.display = 'block';
+    fullscreenImage.style.margin = 'auto';
+
+    adjustmentContent.appendChild(fullscreenImage);
+
+    // Controls
+    const controls = document.createElement('div');
+    controls.style.textAlign = 'center';
+    controls.style.marginTop = '10px';
+
+    controls.innerHTML = `
+    <span>
+  <label for="contrast">Contrast:</label>
+  <input id="contrast" type="range" min="50" max="150" value="100" 
+         style="width:200px; height:10px; border-radius:5px; background: linear-gradient(to right, black, white); -webkit-appearance:none; outline:none;">
+</span>
+
+<span>
+  <label for="brightness">Brightness:</label>
+  <input id="brightness" type="range" min="50" max="150" value="100" 
+         style="width:200px; height:10px; border-radius:5px; background: linear-gradient(to right, #555, #fff); -webkit-appearance:none; outline:none;">
+</span>
+
+<span>
+  <label for="exposure">Exposure:</label>
+  <input id="exposure" type="range" min="-50" max="50" value="0" 
+         style="width:200px; height:10px; border-radius:5px; background: linear-gradient(to right, #333, #fff); -webkit-appearance:none; outline:none;">
+</span>
+
+<span>    
+  <label for="temperature">Temperature:</label>
+  <input id="temperature" type="range" min="-50" max="50" value="0" 
+         style="width:200px; height:10px; border-radius:5px; background: linear-gradient(to right, #9ec5e5, #fff, #ffc482); -webkit-appearance:none; outline:none;">
+</span>
+
+<span>
+  <label for="tint">Tint:</label>
+  <input id="tint" type="range" min="-50" max="50" value="0" 
+         style="width:200px; height:10px; border-radius:5px; background: linear-gradient(to left, #b7f69b, #fff, #e992cd); -webkit-appearance:none; outline:none;">
+</span>
+
+    <br><br>
+    <button id="apply-adjustments">Apply</button>
+    <button id="cancel-adjustments">Cancel</button>
+    `;
+
+    adjustmentContent.appendChild(controls);
+    adjustmentMenu.appendChild(adjustmentContent);
+    document.body.appendChild(adjustmentMenu);
+
+    // Update canvas pixels
+    const updateFilters = () => {
+        if (!img) return;
+
+        ctx.drawImage(img, 0, 0);
+        let imageData = ctx.getImageData(0, 0, fullscreenImage.width, fullscreenImage.height);
+        let data = imageData.data;
+
+        const contrast = document.getElementById('contrast').value / 100;
+        const brightness = document.getElementById('brightness').value / 100;
+        const exposure = parseInt(document.getElementById('exposure').value, 10);
+        const temperature = parseInt(document.getElementById('temperature').value, 10);
+        const tint = parseInt(document.getElementById('tint').value, 10);
+
+        for (let i = 0; i < data.length; i += 4) {
+            let r = data[i];
+            let g = data[i + 1];
+            let b = data[i + 2];
+
+            // Exposure shift
+            r += exposure;
+            g += exposure;
+            b += exposure;
+
+            // Contrast + Brightness
+            r = ((r - 128) * contrast + 128) * brightness;
+            g = ((g - 128) * contrast + 128) * brightness;
+            b = ((b - 128) * contrast + 128) * brightness;
+
+            // White balance (temperature shift: warm = red up, cool = blue up)
+            r += temperature;
+            b -= temperature;
+
+            // Tint (magenta/green shift)
+            g += tint;
+            r -= tint / 2;
+            b -= tint / 2;
+
+            // Clamp values
+            data[i] = Math.min(255, Math.max(0, r));
+            data[i + 1] = Math.min(255, Math.max(0, g));
+            data[i + 2] = Math.min(255, Math.max(0, b));
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+    };
+
+    // Hook sliders
+    ['contrast', 'brightness', 'exposure', 'temperature', 'tint'].forEach(id => {
+        document.getElementById(id).addEventListener('input', updateFilters);
+    });
+
+    // Apply adjustments → replace fullscreen image
+    document.getElementById('apply-adjustments').addEventListener('click', async () => {
+        const outImg = document.getElementById('fullscreen-image');
+        let photoName = outImg.src.split('/').pop();
+        // Remove time parameter if present
+        photoName = photoName.replace(/([&?]t=\d+)/, '').replace(/\?.*/, '');
+        const editedPhoto = fullscreenImage.toDataURL("image/jpeg", 0.95);
+
+        try {
+            const response = await fetch('/replace-photo', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: new URLSearchParams({
+                    photo_name: photoName,
+                    edited_photo: editedPhoto
+                })
+            });
+
+            if (response.ok) {
+                alert('Photo replaced successfully.');
+                // Replace the gallery version with the edited version
+                const galleryImages = document.querySelectorAll('#gallery img');
+                galleryImages.forEach(img => {
+                    if (img.src.includes(photoName)) {
+                        img.src = editedPhoto; // Update the gallery image source
+                    }
+                });
+                // Also update the fullscreen image
+                document.getElementById('fullscreen-image').src = editedPhoto;
+            } else {
+                const error = await response.json();
+                alert(`Failed to replace photo: ${error.error}`);
+            }
+        } catch (e) {
+            alert(`Error: ${e.message}`);
+        }
+
+        adjustmentMenu.remove();
+    });
+
+    // Cancel adjustments
+    document.getElementById('cancel-adjustments').addEventListener('click', () => {
+        adjustmentMenu.remove();
+    });
+});
+
+  </script>
+
+</body>
+</html>

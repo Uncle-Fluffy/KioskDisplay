@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Display Clients Management</title>
+    <style>
+        body { font-family: Arial, sans-serif; font-size: 18px; margin: 30px; }
+        h1 { color: #007bff; }
+        .client-list { margin-bottom: 30px; }
+        .client-item { border: 2px solid #007bff; border-radius: 12px; padding: 16px; margin-bottom: 16px; background: #f8faff; }
+        .client-header { display: flex; justify-content: space-between; align-items: center; }
+        .client-name { font-weight: bold; font-size: 1.2em; }
+        .photo-list, .tag-list { margin: 10px 0 0 0; padding: 0; list-style: none; }
+        .photo-list li, .tag-list li { display: inline-block; background: #e3f0ff; color: #007bff; border-radius: 8px; padding: 4px 10px; margin: 2px; }
+        .remove-btn { background: #ff4d4d; color: white; border: none; border-radius: 8px; padding: 2px 8px; margin-left: 8px; cursor: pointer; }
+        .add-section { margin-top: 20px; }
+        input, select { padding: 6px; border-radius: 8px; border: 2px solid #007bff; margin-right: 8px; }
+        button { background: #007bff; color: white; border: none; border-radius: 8px; padding: 6px 16px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+    </style>
+</head>
+<body>
+    <h1>Display Clients Management</h1>
+    <div id="clients" class="client-list"></div>
+    <div class="add-section">
+        <h2>Add New Client</h2>
+        <input id="new-client-name" type="text" placeholder="Client name" />
+        <button onclick="addClient()">Add Client</button>
+    </div>
+    <script>
+        async function fetchClients() {
+            const res = await fetch('/clients');
+            const data = await res.json();
+            renderClients(data.clients || []);
+        }
+        function renderClients(clients) {
+            const container = document.getElementById('clients');
+            container.innerHTML = '';
+            clients.forEach(client => {
+                const div = document.createElement('div');
+                div.className = 'client-item';
+                div.innerHTML = `
+                    <div class="client-header">
+                        <span class="client-name">${client.name}</span>
+                        <button class="remove-btn" onclick="deleteClient('${client.name}')">Delete</button>
+                    </div>
+                    <div><b>Photo List:</b> <ul class="photo-list">${client.photos.map(p => `<li>${p} <button class='remove-btn' onclick=\"removePhoto('${client.name}','${p}')\">x</button></li>`).join('')}</ul></div>
+                    <div><b>Default Tags:</b> <ul class="tag-list">${client.tags.map(t => `<li>${t} <button class='remove-btn' onclick=\"removeTag('${client.name}','${t}')\">x</button></li>`).join('')}</ul></div>
+                    <div style="margin-top:10px;">
+                        <input type="text" id="photo-input-${client.name}" placeholder="Add photo name" />
+                        <button onclick="addPhoto('${client.name}')">Add Photo</button>
+                        <input type="text" id="tag-input-${client.name}" placeholder="Add tag" />
+                        <button onclick="addTag('${client.name}')">Add Tag</button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+        async function addClient() {
+            const name = document.getElementById('new-client-name').value.trim();
+            if (!name) return alert('Client name required');
+            await fetch('/clients', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+            document.getElementById('new-client-name').value = '';
+            fetchClients();
+        }
+        async function deleteClient(name) {
+            if (!confirm('Delete client ' + name + '?')) return;
+            await fetch(`/clients/${encodeURIComponent(name)}`, { method: 'DELETE' });
+            fetchClients();
+        }
+        async function addPhoto(client) {
+            const input = document.getElementById('photo-input-' + client);
+            const photo = input.value.trim();
+            if (!photo) return;
+            await fetch(`/clients/${encodeURIComponent(client)}/photos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photo }) });
+            input.value = '';
+            fetchClients();
+        }
+        async function removePhoto(client, photo) {
+            await fetch(`/clients/${encodeURIComponent(client)}/photos/${encodeURIComponent(photo)}`, { method: 'DELETE' });
+            fetchClients();
+        }
+        async function addTag(client) {
+            const input = document.getElementById('tag-input-' + client);
+            const tag = input.value.trim();
+            if (!tag) return;
+            await fetch(`/clients/${encodeURIComponent(client)}/tags`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag }) });
+            input.value = '';
+            fetchClients();
+        }
+        async function removeTag(client, tag) {
+            await fetch(`/clients/${encodeURIComponent(client)}/tags/${encodeURIComponent(tag)}`, { method: 'DELETE' });
+            fetchClients();
+        }
+        fetchClients();
+    </script>
+</body>
+</html>
